@@ -1,0 +1,9 @@
+name: zz-check
+on:
+  push:
+    branches: [ci-check]
+permissions:
+  contents: read
+jobs:
+  tests:
+    uses: ./.github/workflows/test.yml

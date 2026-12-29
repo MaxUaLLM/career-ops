@@ -249,6 +249,47 @@ try {
     }
   }
 
+  // salary: the board states it as one string, period included
+  {
+    const { parseBreezySalary } = breezyModule;
+    for (const [text, want] of [
+      ['$48,000 – $50,000 / year', { min: 48000, max: 50000 }],
+      ['£26,227.76 / year', { min: 26227.76, max: 26227.76, currency: 'GBP' }],
+      ['€90,000 – €115,000 / year', { min: 90000, max: 115000, currency: 'EUR' }],
+      ['$62,500 – $72,000 / Annuel', { min: 62500, max: 72000 }],
+      ['$3,500 / year', { min: 3500, max: 3500 }],
+      ['$17 – $18 / year', undefined],
+      ['$66,300+ / year', undefined],
+      ['$16.35 – $17.00 / hour', undefined],
+      ['$1,750 – $2,150 / week', undefined],
+      ['R$2,000 – R$2,500 / month', undefined],
+      ['$105,000 – $136,500', undefined],
+      ['', undefined],
+      [null, undefined],
+      [48000, undefined],
+    ]) {
+      const got = parseBreezySalary(text);
+      if (JSON.stringify(got) === JSON.stringify(want)) pass(`breezy salary ${JSON.stringify(text)} → ${JSON.stringify(want)}`);
+      else fail(`breezy salary ${JSON.stringify(text)} = ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+    }
+
+    const { buildSalaryFilter } = await import(pathToFileURL(join(ROOT, 'scan.mjs')).href);
+    const passes = buildSalaryFilter({ min: 90000, currency: 'USD' });
+    const [low, high, mistyped, none] = parseBreezyResponse([
+      { name: 'Low', url: 'https://acme.breezy.hr/p/1-low', salary: '$48,000 – $50,000 / year' },
+      { name: 'High', url: 'https://acme.breezy.hr/p/2-high', salary: '$90,000 – $110,000 / year' },
+      { name: 'Mistyped', url: 'https://acme.breezy.hr/p/3-mistyped', salary: '$60 – $70 / year' },
+      { name: 'None', url: 'https://acme.breezy.hr/p/4-none' },
+    ], 'Acme');
+    if (low?.salary?.max === 50000 && !passes(low.salary)) pass('salary_filter drops a Breezy posting that pays below the floor');
+    else fail(`low-paid Breezy posting: salary=${JSON.stringify(low?.salary)}, passes=${passes(low?.salary)}`);
+    if (high?.salary?.min === 90000 && [high, mistyped, none].every((job) => job && passes(job.salary)) && !('salary' in mistyped) && !('salary' in none)) {
+      pass('salary_filter keeps Breezy postings above the floor or with no usable yearly figure');
+    } else {
+      fail(`Breezy postings were ${JSON.stringify([high, mistyped, none])}`);
+    }
+  }
+
 } catch (e) {
   fail(`breezy provider tests crashed: ${e.message}`);
 }

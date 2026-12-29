@@ -85,6 +85,7 @@ export default {
  */
 import { hasWholeWord as containsWholeWord } from './_country.mjs';
 import { isWorkModelOnly } from './greenhouse.mjs';
+import { compensationCurrency, compensationPeriod, parseAnnualCompensation } from './_salary-text.mjs';
 
 /**
  * Append `country` to a ready-made location name that doesn't already name it.
@@ -127,6 +128,25 @@ function placeNames(position) {
     if (place && !places.some((p) => p.toLowerCase() === place.toLowerCase())) places.push(place);
   }
   return places;
+}
+
+// Some boards enter an hourly rate and leave the period on yearly ("$17 – $18 /
+// year", about 60 of 1,800 yearly figures on 970 live boards). Read as annual
+// pay, it would put the posting under every salary_filter floor.
+const MIN_YEARLY_SALARY = 1000;
+
+/**
+ * Read a position's `salary` ("$48,000 – $50,000 / year") when it is yearly.
+ * The period is in the board's language ("/ Annuel"). Other periods, an open
+ * top ("$66,300+ / year") and amounts too small for a year's pay are omitted.
+ * @param {unknown} text
+ */
+export function parseBreezySalary(text) {
+  if (typeof text !== 'string' || compensationPeriod(text) !== 'annual') return undefined;
+  const amount = parseAnnualCompensation(text.replace(/\s*\/[^/]*$/, ''));
+  if (!amount || amount.max < MIN_YEARLY_SALARY) return undefined;
+  const currency = compensationCurrency(text);
+  return { min: amount.min, max: amount.max, ...(currency ? { currency } : {}) };
 }
 
 /**
@@ -206,6 +226,9 @@ export function parseBreezyResponse(json, companyName) {
       const ts = Date.parse(j.published_date);
       if (!Number.isNaN(ts)) job.postedAt = ts;
     }
+
+    const salary = parseBreezySalary(j.salary);
+    if (salary) job.salary = salary;
 
     out.push(job);
   }
